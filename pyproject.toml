@@ -1,21 +1,40 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "mes-beast"
 version = "0.1.0"
 description = "Unified MES futures trading system — event-driven backtester, 7 strategies, walk-forward evaluation, multi-strategy paper trader"
-requires-python = ">=3.10"
+requires-python = ">=3.9"
 dependencies = [
-    "numpy",
-    "pandas",
+    "numpy>=1.24,<2.0",
+    "pandas>=2.0,<3.0",
     "requests",
     "pyarrow",
     "pytz",
     "yfinance",
     "schedule",
-    "scipy",
+    "scipy>=1.11",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest>=7.4",
+    "pytest-cov>=4.1",
+    "pytest-timeout>=2.2",
 ]
 
 [project.scripts]
 mes-beast = "cli:main"
 
+[tool.setuptools.packages.find]
+include = ["engine*", "data*", "evaluation*", "strategies*", "paper_trader*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+timeout = 30
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks integration tests (deselect with '-m \"not integration\"')",
+]

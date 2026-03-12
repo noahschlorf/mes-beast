@@ -25,12 +25,13 @@ OR_END_TIME = time(9, 45)           # 15-minute opening range (9:30-9:44)
 
 # Entry window
 TRADE_START_TIME = time(9, 45)
-TRADE_END_TIME = time(14, 0)
+TRADE_END_TIME = time(15, 30)
 
 # Risk management
 RISK_PER_TRADE = 150.0              # fixed dollar risk per trade
 MES_POINT_VALUE = 5.0
 TARGET_MULTIPLE = 1.8               # target = 1.8x OR range from entry
+STOP_MULTIPLE = 0.75                # stop at 75% of OR range from boundary
 MAX_CONTRACTS = 10
 
 # Filters
@@ -45,6 +46,10 @@ DAILY_LOSS_LIMIT = -300.0           # stop trading if day PnL below this
 
 # ATR
 ATR_PERIOD = 14                     # rolling daily ATR lookback
+
+# Regime filter (counter-trend: skip trades against the prevailing trend)
+REGIME_LOOKBACK = 20                # days to measure trend
+COUNTER_TREND_THRESHOLD = 0.02      # skip shorts if 20d ret > 2%, longs if < -2%
 
 
 class Strategy:
@@ -66,6 +71,10 @@ class Strategy:
         # ATR tracking (daily ranges)
         self.daily_ranges = deque(maxlen=ATR_PERIOD)
 
+        # Daily close tracking for regime filter
+        self.daily_closes = deque(maxlen=REGIME_LOOKBACK + 1)
+        self.last_day_close = None
+
         # Trade tracking
         self.trade_counter = 0
         self.consec_losses = 0
@@ -78,6 +87,16 @@ class Strategy:
             return 10.0  # sensible default before we have history
         return sum(self.daily_ranges) / len(self.daily_ranges)
 
+    def _recent_return(self) -> float:
+        """Return over REGIME_LOOKBACK daily closes. 0.0 if insufficient data."""
+        if len(self.daily_closes) < REGIME_LOOKBACK:
+            return 0.0
+        old = self.daily_closes[0]
+        new = self.daily_closes[-1]
+        if old == 0:
+            return 0.0
+        return (new - old) / old
+
     def on_bar(self, bar: Bar, account: AccountState) -> list[Order]:
         orders = []
         bar_date = bar.timestamp.date()
@@ -85,9 +104,11 @@ class Strategy:
 
         # ── New day reset ─────────────────────────────────────────────
         if bar_date != self.current_date:
-            # Save previous day's range for ATR
+            # Save previous day's range for ATR and close for regime
             if self.day_high is not None and self.day_low is not None:
                 self.daily_ranges.append(self.day_high - self.day_low)
+            if self.last_day_close is not None:
+                self.daily_closes.append(self.last_day_close)
 
             self.current_date = bar_date
             self.or_high = None
@@ -104,6 +125,7 @@ class Strategy:
             self.day_high = bar.high
         if self.day_low is None or bar.low < self.day_low:
             self.day_low = bar.low
+        self.last_day_close = bar.close
 
         # ── Build opening range (9:30 - 9:44) ────────────────────────
         if bar_time < OR_END_TIME:
@@ -141,7 +163,7 @@ class Strategy:
             return orders
 
         # ── Position sizing: constant dollar risk ─────────────────────
-        stop_distance = or_range * 0.75  # stop at 75% of OR width
+        stop_distance = or_range * STOP_MULTIPLE
         dollar_risk_per_contract = stop_distance * MES_POINT_VALUE
         if dollar_risk_per_contract <= 0:
             return orders
@@ -152,9 +174,14 @@ class Strategy:
         if self.consec_losses >= CONSEC_LOSS_THRESHOLD:
             qty = 1
 
+        # ── Regime filter: skip counter-trend entries ────────────────
+        recent_ret = self._recent_return()
+        skip_long = recent_ret < -COUNTER_TREND_THRESHOLD   # no longs in bear
+        skip_short = recent_ret > COUNTER_TREND_THRESHOLD    # no shorts in bull
+
         # ── Long breakout ─────────────────────────────────────────────
         breakout_buffer = or_range * BREAKOUT_BUFFER
-        if not self.traded_long and bar.close > self.or_high + breakout_buffer and bar.close > bar.vwap:
+        if not skip_long and not self.traded_long and bar.close > self.or_high + breakout_buffer and bar.close > bar.vwap:
             self.trade_counter += 1
             self.traded_long = True
             self.trades_today += 1
@@ -169,8 +196,8 @@ class Strategy:
             )
 
             # Stop: 75% of OR below OR high (tighter than OR low)
-            stop_price = round((self.or_high - or_range * 0.75 - 0.25) * 4) / 4
-            # Target: 1.5x OR range above OR high
+            stop_price = round((self.or_high - or_range * STOP_MULTIPLE - 0.25) * 4) / 4
+            # Target: 1.8x OR range above OR high
             target_price = round((self.or_high + or_range * TARGET_MULTIPLE) * 4) / 4
 
             stop = Order(
@@ -192,7 +219,7 @@ class Strategy:
             orders.extend([entry, stop, target])
 
         # ── Short breakout ────────────────────────────────────────────
-        elif not self.traded_short and bar.close < self.or_low - breakout_buffer and bar.close < bar.vwap:
+        elif not skip_short and not self.traded_short and bar.close < self.or_low - breakout_buffer and bar.close < bar.vwap:
             self.trade_counter += 1
             self.traded_short = True
             self.trades_today += 1
@@ -207,8 +234,8 @@ class Strategy:
             )
 
             # Stop: 75% of OR above OR low (tighter than OR high)
-            stop_price = round((self.or_low + or_range * 0.75 + 0.25) * 4) / 4
-            # Target: 1.5x OR range below OR low
+            stop_price = round((self.or_low + or_range * STOP_MULTIPLE + 0.25) * 4) / 4
+            # Target: 1.8x OR range below OR low
             target_price = round((self.or_low - or_range * TARGET_MULTIPLE) * 4) / 4
 
             stop = Order(
