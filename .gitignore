@@ -1,0 +1,28 @@
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.venv/
+.env
+.secrets.env
+
+# Data caches
+*.parquet
+paper_trader/data/
+
+# Logs
+*.log
+run.log
+wf.log
+holdout.log
+
+# Test artifacts
+.pytest_cache/
+htmlcov/
+.coverage
+
+# IDE
+.vscode/
+.idea/

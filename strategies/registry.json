@@ -1,0 +1,151 @@
+{
+  "strategies": [
+    {
+      "id": "STR-000",
+      "name": "Opening Range Breakout (Volatility-Adaptive)",
+      "source": "autoresearch-mes — 371+ experiments of systematic parameter tuning",
+      "hypothesis": "Institutional overnight orders create directional pressure at the open. The 15-minute opening range captures this energy. Breakouts from the OR tend to continue because of delta-hedging amplification. ATR-based stops/targets adapt to volatility regime.",
+      "status": "optimized",
+      "file": "strategies/orb_breakout.py",
+      "class_name": "Strategy",
+      "category": "momentum",
+      "composite_score": 9.5
+    },
+    {
+      "id": "STR-001",
+      "name": "Enhanced Opening Range Pullback",
+      "source": "H-001 (P003 Zarattini et al. 2024, P004 Maroy 2025)",
+      "hypothesis": "Price breaking ATR-scaled noise boundary with volume confirmation indicates genuine momentum continuation. VWAP exit captures mean-reversion component for better risk-adjusted returns.",
+      "status": "validation_candidate",
+      "file": "strategies/or_pullback.py",
+      "class_name": "ORPullbackStrategy",
+      "story": "US-010",
+      "category": "momentum",
+      "composite_score": 8.8,
+      "metrics": {
+        "trades": 23,
+        "win_rate": 0.3043,
+        "profit_factor": 0.5818,
+        "sharpe": -4.0422,
+        "max_drawdown": 2805.04,
+        "ev_per_trade": -132.91,
+        "total_pnl": -3056.96
+      },
+      "mc_pass_rate": 0.5022,
+      "mc_selection_method": "pass_rate >= 30%"
+    },
+    {
+      "id": "STR-002",
+      "name": "VWAP Mean Reversion with Exhaustion Filter",
+      "source": "H-010 (P014 Zarattini & Aziz 2023, P016 Safari & Schmidhuber 2025)",
+      "hypothesis": "When price deviates >1.5x ATR from VWAP during midday low-information window, institutional flow creates gravitational pull back toward VWAP. Exhaustion signals (declining volume, reversal candle) confirm reversion timing. Do NOT fade moves >3x ATR.",
+      "status": "validation_candidate",
+      "file": "strategies/vwap_reversion.py",
+      "class_name": "VWAPReversionStrategy",
+      "story": "US-011",
+      "category": "mean_reversion",
+      "composite_score": 8.8,
+      "metrics": {
+        "trades": 118,
+        "win_rate": 0.4322,
+        "profit_factor": 1.0395,
+        "sharpe": 0.2817,
+        "max_drawdown": 10009.6,
+        "ev_per_trade": 10.83,
+        "total_pnl": 1278.24
+      },
+      "mc_pass_rate": 0.4987,
+      "mc_selection_method": "pass_rate >= 30%"
+    },
+    {
+      "id": "STR-003",
+      "name": "Failed Breakout Fade with Volume Divergence",
+      "source": "H-013 (P006 Holmberg et al. 2013, P014 Zarattini & Aziz 2023, P016 Schmidhuber 2025)",
+      "hypothesis": "Opening range breakouts that fail to sustain on below-average volume are false signals. Fading them toward VWAP captures the reversion as weak moves revert per Schmidhuber cubic relationship.",
+      "status": "implemented",
+      "file": "strategies/failed_breakout.py",
+      "class_name": "FailedBreakoutStrategy",
+      "story": "US-012",
+      "category": "mean_reversion",
+      "composite_score": 7.7,
+      "metrics": {
+        "trades": 75,
+        "win_rate": 0.4133,
+        "profit_factor": 0.3734,
+        "sharpe": -5.7413,
+        "max_drawdown": 10830.8,
+        "ev_per_trade": -139.12,
+        "total_pnl": -10434.0
+      }
+    },
+    {
+      "id": "STR-004",
+      "name": "Intraday Momentum Breakout (Research-Driven)",
+      "source": "H-004 (P001 Gao et al. 2018, P003 Zarattini et al. 2024)",
+      "hypothesis": "The first 30-minute directional move predicts continuation. Entering on the first pullback (rather than breakout) provides better R:R while still capturing the documented momentum persistence. Uses directional momentum score, not just range breakout.",
+      "status": "validation_candidate",
+      "file": "strategies/momentum_breakout.py",
+      "class_name": "MomentumBreakoutStrategy",
+      "story": "US-013",
+      "category": "momentum",
+      "composite_score": 7.9,
+      "metrics": {
+        "trades": 29,
+        "win_rate": 0.4483,
+        "profit_factor": 1.2318,
+        "sharpe": 1.5444,
+        "max_drawdown": 6325.2,
+        "ev_per_trade": 86.95,
+        "total_pnl": 2521.52
+      },
+      "mc_pass_rate": 0.9695,
+      "mc_selection_method": "pass_rate >= 30%"
+    },
+    {
+      "id": "STR-005",
+      "name": "Time-of-Day Volatility Exploitation",
+      "source": "H-006 (P010 Barardehi & Bernhardt 2025, P008 Andersen et al. 2023)",
+      "hypothesis": "Per-trade information content declines from open to close. Early session (9:30-10:30) is informationally rich \u2014 trend-following works best. Midday (11:00-14:00) is noise-driven \u2014 mean-reversion works best. Rolling 20-day ATR/volume profiles capture the time-varying volatility curve.",
+      "status": "validation_candidate",
+      "file": "strategies/tod_volatility.py",
+      "class_name": "TODVolatilityStrategy",
+      "story": "US-014",
+      "category": "time_based_filter",
+      "composite_score": 9.0,
+      "metrics": {
+        "trades": 96,
+        "win_rate": 0.5312,
+        "profit_factor": 1.7295,
+        "sharpe": 4.0394,
+        "max_drawdown": 3315.04,
+        "ev_per_trade": 162.02,
+        "total_pnl": 15554.08
+      },
+      "mc_pass_rate": 0.9833,
+      "mc_selection_method": "pass_rate >= 30%"
+    },
+    {
+      "id": "STR-006",
+      "name": "Composite Multi-Signal Ensemble",
+      "source": "H-018 (P003, P010, P014, P016, P021, P024, P025, P028 \u2014 synthesis of all research)",
+      "hypothesis": "Multiple weak signals from independent academic sources \u2014 VWAP position, OR direction, volume deviation, ATR regime, time-of-day bias, calendar filters \u2014 combine into a stronger composite edge with lower variance and better regime adaptability than any single signal.",
+      "status": "validation_candidate",
+      "file": "strategies/composite_edge.py",
+      "class_name": "CompositeEdgeStrategy",
+      "story": "US-015",
+      "category": "ensemble",
+      "composite_score": 7.7,
+      "metrics": {
+        "trades": 138,
+        "win_rate": 0.616,
+        "profit_factor": 2.1,
+        "sharpe": 5.54,
+        "max_drawdown": 4697.44,
+        "ev_per_trade": 241.82,
+        "total_pnl": 33371.04
+      },
+      "mc_pass_rate": 0.9596,
+      "mc_selection_method": "pass_rate >= 30%"
+    }
+  ]
+}

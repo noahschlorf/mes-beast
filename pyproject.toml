@@ -1,0 +1,21 @@
+[project]
+name = "mes-beast"
+version = "0.1.0"
+description = "Unified MES futures trading system — event-driven backtester, 7 strategies, walk-forward evaluation, multi-strategy paper trader"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pandas",
+    "requests",
+    "pyarrow",
+    "pytz",
+    "yfinance",
+    "schedule",
+    "scipy",
+]
+
+[project.scripts]
+mes-beast = "cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
