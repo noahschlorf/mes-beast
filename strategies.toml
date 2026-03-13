@@ -1,0 +1,5 @@
+[[strategy]]
+id = "orb_v1"
+ref = "STR-000"
+label = "ORB Breakout v1"
+enabled = true

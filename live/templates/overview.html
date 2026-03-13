@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block title %}Overview — MES Paper Trader{% endblock %}
+
+{% block extra_css %}
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 1rem;
+    margin-top: 1.5rem;
+}
+.card {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 1.25rem;
+    transition: border-color 0.2s;
+}
+.card:hover {
+    border-color: #58a6ff;
+}
+.card a {
+    text-decoration: none;
+    color: inherit;
+    display: block;
+}
+.card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+.card-title {
+    font-size: 1rem;
+    font-weight: bold;
+    color: #c9d1d9;
+}
+.card-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+}
+.stat-label {
+    font-size: 0.7rem;
+    color: #8b949e;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+.stat-value {
+    font-size: 1.1rem;
+    font-weight: bold;
+    margin-top: 0.1rem;
+}
+h1 {
+    font-size: 1.3rem;
+    margin-bottom: 0.25rem;
+}
+.subtitle {
+    color: #8b949e;
+    font-size: 0.85rem;
+}
+{% endblock %}
+
+{% block content %}
+<h1>Strategy Overview</h1>
+<p class="subtitle">{{ strategies|length }} strateg{{ "y" if strategies|length == 1 else "ies" }} active</p>
+
+<div class="grid">
+    {% for s in strategies %}
+    <div class="card">
+        <a href="/strategy/{{ s.id }}">
+            <div class="card-header">
+                <span class="card-title">{{ s.name }}</span>
+                {% if s.status == "trading" %}
+                <span class="badge badge-green">LIVE</span>
+                {% elif s.status == "waiting" %}
+                <span class="badge badge-yellow">WAITING</span>
+                {% elif s.status == "closed" %}
+                <span class="badge badge-gray">CLOSED</span>
+                {% else %}
+                <span class="badge badge-gray">{{ s.status|upper }}</span>
+                {% endif %}
+            </div>
+            <div class="card-stats">
+                <div>
+                    <div class="stat-label">Equity</div>
+                    <div class="stat-value">${{ "{:,.0f}".format(s.equity) }}</div>
+                </div>
+                <div>
+                    <div class="stat-label">Day P&L</div>
+                    <div class="stat-value {{ 'positive' if s.day_pnl >= 0 else 'negative' }}">
+                        ${{ "{:+,.2f}".format(s.day_pnl) }}
+                    </div>
+                </div>
+                <div>
+                    <div class="stat-label">Position</div>
+                    <div class="stat-value">
+                        {% if s.position == 0 %}
+                        <span class="muted">FLAT</span>
+                        {% elif s.position > 0 %}
+                        <span class="positive">LONG {{ s.position }}</span>
+                        {% else %}
+                        <span class="negative">SHORT {{ s.position|abs }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div>
+                    <div class="stat-label">Trades</div>
+                    <div class="stat-value">{{ s.trade_count }}</div>
+                </div>
+            </div>
+        </a>
+    </div>
+    {% endfor %}
+</div>
+
+<script>
+    setTimeout(() => location.reload(), 15000);
+</script>
+{% endblock %}

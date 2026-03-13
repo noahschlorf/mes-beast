@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}{{ strategy_name }} — MES Paper Trader{% endblock %}
+
+{% block nav %}
+{% if show_back %}
+<a href="/">&larr; All Strategies</a>
+{% endif %}
+{% endblock %}
+
+{% block extra_css %}
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+}
+.header h1 { font-size: 1.3rem; }
+.metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+}
+.metric-card {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    padding: 1rem;
+}
+.metric-label {
+    font-size: 0.7rem;
+    color: #8b949e;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 0.25rem;
+}
+.metric-value {
+    font-size: 1.3rem;
+    font-weight: bold;
+}
+h2 {
+    font-size: 1rem;
+    color: #8b949e;
+    margin-bottom: 0.5rem;
+}
+.no-trades {
+    color: #8b949e;
+    font-style: italic;
+    padding: 1rem 0;
+}
+{% endblock %}
+
+{% block content %}
+<div class="header">
+    <h1>{{ strategy_name }}</h1>
+    {% if status == "trading" %}
+    <span class="badge badge-green">LIVE</span>
+    {% elif status == "waiting" %}
+    <span class="badge badge-yellow">WAITING</span>
+    {% elif status == "closed" %}
+    <span class="badge badge-gray">CLOSED</span>
+    {% else %}
+    <span class="badge badge-gray">{{ status|upper }}</span>
+    {% endif %}
+</div>
+
+<div class="metrics">
+    <div class="metric-card">
+        <div class="metric-label">Equity</div>
+        <div class="metric-value">${{ "{:,.2f}".format(account.equity) }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Day P&L</div>
+        <div class="metric-value {{ 'positive' if account.day_pnl >= 0 else 'negative' }}">
+            ${{ "{:+,.2f}".format(account.day_pnl) }}
+        </div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Position</div>
+        <div class="metric-value">
+            {% if account.position.quantity == 0 %}
+            <span class="muted">FLAT</span>
+            {% elif account.position.quantity > 0 %}
+            <span class="positive">LONG {{ account.position.quantity }}</span>
+            {% else %}
+            <span class="negative">SHORT {{ account.position.quantity|abs }}</span>
+            {% endif %}
+        </div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Unrealized P&L</div>
+        <div class="metric-value {{ 'positive' if account.position.unrealized_pnl >= 0 else 'negative' }}">
+            ${{ "{:+,.2f}".format(account.position.unrealized_pnl) }}
+        </div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">High Water Mark</div>
+        <div class="metric-value">${{ "{:,.2f}".format(account.high_water_mark) }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Drawdown</div>
+        <div class="metric-value negative">${{ "{:,.2f}".format(account.current_drawdown) }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Total Trades</div>
+        <div class="metric-value">{{ account.total_trade_count }}</div>
+    </div>
+    <div class="metric-card">
+        <div class="metric-label">Last Bar</div>
+        <div class="metric-value" style="font-size: 0.85rem;">{{ last_bar_time or "—" }}</div>
+    </div>
+</div>
+
+<h2>Recent Trades</h2>
+{% if trades %}
+<table>
+    <thead>
+        <tr>
+            <th>Time</th>
+            <th>Side</th>
+            <th>Qty</th>
+            <th>Entry</th>
+            <th>Exit</th>
+            <th>Net P&L</th>
+            <th>Tag</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for t in trades %}
+        <tr>
+            <td>{{ t.get("entry_time", "")[:16] }}</td>
+            <td>{{ t.get("side", "") }}</td>
+            <td>{{ t.get("quantity", "") }}</td>
+            <td>{{ "{:.2f}".format(t.get("entry_price", 0)) }}</td>
+            <td>{{ "{:.2f}".format(t.get("exit_price", 0)) }}</td>
+            <td class="{{ 'positive' if t.get('net_pnl', 0) >= 0 else 'negative' }}">
+                ${{ "{:+,.2f}".format(t.get("net_pnl", 0)) }}
+            </td>
+            <td class="muted">{{ t.get("entry_tag", "") }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="no-trades">No trades recorded yet.</p>
+{% endif %}
+
+<script>
+    setTimeout(() => location.reload(), 15000);
+</script>
+{% endblock %}
