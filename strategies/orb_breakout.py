@@ -31,7 +31,10 @@ TRADE_END_TIME = time(15, 30)
 RISK_PER_TRADE = 150.0              # fixed dollar risk per trade
 MES_POINT_VALUE = 5.0
 TARGET_MULTIPLE = 1.8               # target = 1.8x OR range from entry
+TARGET_MULTIPLE_QUIET = 1.3         # smaller target on quiet days (quicker exits)
 STOP_MULTIPLE = 0.75                # stop at 75% of OR range from boundary
+STOP_MULTIPLE_QUIET = 1.0           # wider stop when OR/ATR < QUIET_THRESHOLD
+QUIET_DAY_THRESHOLD = 0.35          # OR/ATR ratio below this = quiet day
 MAX_CONTRACTS = 10
 
 # Filters
@@ -163,7 +166,12 @@ class Strategy:
             return orders
 
         # ── Position sizing: constant dollar risk ─────────────────────
-        stop_distance = or_range * STOP_MULTIPLE
+        # Adaptive stops and targets on quiet days
+        or_atr_ratio = or_range / atr if atr > 0 else 1.0
+        is_quiet = or_atr_ratio < QUIET_DAY_THRESHOLD
+        effective_stop = STOP_MULTIPLE_QUIET if is_quiet else STOP_MULTIPLE
+        effective_target = TARGET_MULTIPLE_QUIET if is_quiet else TARGET_MULTIPLE
+        stop_distance = or_range * effective_stop
         dollar_risk_per_contract = stop_distance * MES_POINT_VALUE
         if dollar_risk_per_contract <= 0:
             return orders
@@ -178,6 +186,9 @@ class Strategy:
         recent_ret = self._recent_return()
         skip_long = recent_ret < -COUNTER_TREND_THRESHOLD   # no longs in bear
         skip_short = recent_ret > COUNTER_TREND_THRESHOLD    # no shorts in bull
+        # Also skip longs in strong bull (OR breakout longs are "late" entries)
+        if recent_ret > 0.05:
+            skip_long = True
 
         # ── Long breakout ─────────────────────────────────────────────
         breakout_buffer = or_range * BREAKOUT_BUFFER
@@ -195,10 +206,10 @@ class Strategy:
                 tag=f"orb_long_{self.trade_counter}",
             )
 
-            # Stop: 75% of OR below OR high (tighter than OR low)
-            stop_price = round((self.or_high - or_range * STOP_MULTIPLE - 0.25) * 4) / 4
-            # Target: 1.8x OR range above OR high
-            target_price = round((self.or_high + or_range * TARGET_MULTIPLE) * 4) / 4
+            # Stop: adaptive distance below OR high
+            stop_price = round((self.or_high - or_range * effective_stop - 0.25) * 4) / 4
+            # Target: adaptive multiple of OR range above OR high
+            target_price = round((self.or_high + or_range * effective_target) * 4) / 4
 
             stop = Order(
                 side=OrderSide.SELL,
@@ -233,10 +244,10 @@ class Strategy:
                 tag=f"orb_short_{self.trade_counter}",
             )
 
-            # Stop: 75% of OR above OR low (tighter than OR high)
-            stop_price = round((self.or_low + or_range * STOP_MULTIPLE + 0.25) * 4) / 4
-            # Target: 1.8x OR range below OR low
-            target_price = round((self.or_low - or_range * TARGET_MULTIPLE) * 4) / 4
+            # Stop: adaptive distance above OR low
+            stop_price = round((self.or_low + or_range * effective_stop + 0.25) * 4) / 4
+            # Target: adaptive multiple of OR range below OR low
+            target_price = round((self.or_low - or_range * effective_target) * 4) / 4
 
             stop = Order(
                 side=OrderSide.BUY,

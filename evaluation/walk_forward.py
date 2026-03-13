@@ -22,7 +22,7 @@ import time
 from datetime import date, timedelta
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from engine.simulator import run_backtest, validate_strategy_imports
@@ -33,14 +33,14 @@ from engine.metrics import (
 )
 from engine.types import Bar, DailyPnL, Trade
 from data.splits import get_unique_dates
-from deflated_sharpe import deflated_sharpe_ratio
-from regime import tag_regime, regime_summary
-from budget import check_budget, record_experiment, budget_status
+from evaluation.deflated_sharpe import deflated_sharpe_ratio
+from evaluation.regime import tag_regime, regime_summary
+from evaluation.budget import check_budget, record_experiment, budget_status
 
 # ── Configuration ─────────────────────────────────────────────────────────────
 
 CACHE_DIR = Path.home() / ".cache" / "autoresearch-mes"
-STRATEGY_PATH = PROJECT_ROOT / "strategy.py"
+STRATEGY_PATH = PROJECT_ROOT / "strategies" / "orb_breakout.py"
 
 TRAIN_BARS_CACHE = CACHE_DIR / "train_bars.parquet"
 TEST_BARS_CACHE = CACHE_DIR / "test_bars.parquet"
@@ -151,22 +151,40 @@ def generate_windows(pool_bars: list[Bar], test_months: int = 1,
 
 # ── Walk-Forward Evaluation ───────────────────────────────────────────────────
 
-def evaluate_walk_forward(test_months: int = 1, embargo_days: int = 1):
-    """Run walk-forward evaluation across all OOS windows."""
+def evaluate_walk_forward(test_months: int = 1, embargo_days: int = 1,
+                          strategy_id: str = None):
+    """Run walk-forward evaluation across all OOS windows.
+
+    Args:
+        test_months: Length of each test window in approximate months
+        embargo_days: Trading days gap between train end and test start
+        strategy_id: Strategy ID from registry (e.g. 'STR-005'). If None, uses STRATEGY_PATH file.
+    """
+    # Resolve strategy
+    if strategy_id:
+        from strategies.registry import get_strategy, get_strategy_info
+        strategy_obj = get_strategy(strategy_id)
+        info = get_strategy_info(strategy_id)
+        strategy_name = info.get("name", strategy_id)
+    else:
+        strategy_obj = None
+        strategy_name = str(STRATEGY_PATH.name)
 
     print("=" * 60)
     print("WALK-FORWARD OUT-OF-SAMPLE EVALUATION")
+    print(f"  Strategy: {strategy_name}")
     print("=" * 60)
 
-    # Validate strategy imports first
-    print(f"\nValidating {STRATEGY_PATH}...")
-    is_valid, violations = validate_strategy_imports(str(STRATEGY_PATH))
-    if not is_valid:
-        print("FAILED: Strategy import validation failed:")
-        for v in violations:
-            print(f"  x {v}")
-        sys.exit(1)
-    print("  OK Import validation passed")
+    # Validate strategy imports (only for file-based strategies)
+    if strategy_obj is None:
+        print(f"\nValidating {STRATEGY_PATH}...")
+        is_valid, violations = validate_strategy_imports(str(STRATEGY_PATH))
+        if not is_valid:
+            print("FAILED: Strategy import validation failed:")
+            for v in violations:
+                print(f"  x {v}")
+            sys.exit(1)
+        print("  OK Import validation passed")
 
     # Budget check
     remaining, exhausted = check_budget()
@@ -210,8 +228,17 @@ def evaluate_walk_forward(test_months: int = 1, embargo_days: int = 1):
               f"({w['test_trading_days']}d) ---")
 
         t0 = time.time()
-        result = run_backtest(w["test_bars"], str(STRATEGY_PATH),
-                              validate_imports=False)  # already validated above
+        if strategy_obj is not None:
+            # Re-instantiate strategy each fold to reset state
+            if strategy_id:
+                from strategies.registry import get_strategy as _gs
+                fold_strategy = _gs(strategy_id)
+            else:
+                fold_strategy = strategy_obj
+            result = run_backtest(w["test_bars"], strategy=fold_strategy)
+        else:
+            result = run_backtest(w["test_bars"], str(STRATEGY_PATH),
+                                  validate_imports=False)
         elapsed = time.time() - t0
 
         sharpe = daily_sharpe(result.daily_pnls)
@@ -356,22 +383,30 @@ def evaluate_walk_forward(test_months: int = 1, embargo_days: int = 1):
 
 # ── Holdout Evaluation ────────────────────────────────────────────────────────
 
-def evaluate_holdout():
+def evaluate_holdout(strategy_id: str = None):
     """
     Run on final holdout set. Should only be called ONCE.
     Running this multiple times defeats its purpose.
     """
+    # Resolve strategy
+    if strategy_id:
+        from strategies.registry import get_strategy
+        strategy_obj = get_strategy(strategy_id)
+    else:
+        strategy_obj = None
+
     print("\n" + "=" * 60)
     print("FINAL HOLDOUT EVALUATION")
     print("=" * 60)
     print("\n  WARNING: This set should only be evaluated ONCE.")
     print("  Running it multiple times defeats its purpose.\n")
 
-    # Validate
-    is_valid, violations = validate_strategy_imports(str(STRATEGY_PATH))
-    if not is_valid:
-        print("FAILED: Strategy import validation failed.")
-        sys.exit(1)
+    # Validate (only for file-based strategies)
+    if strategy_obj is None:
+        is_valid, violations = validate_strategy_imports(str(STRATEGY_PATH))
+        if not is_valid:
+            print("FAILED: Strategy import validation failed.")
+            sys.exit(1)
 
     val_bars = _load_bars(VAL_BARS_CACHE)
     val_dates = get_unique_dates(val_bars)
@@ -379,7 +414,10 @@ def evaluate_holdout():
     print(f"  Range: {val_dates[0]} to {val_dates[-1]}")
 
     t0 = time.time()
-    result = run_backtest(val_bars, str(STRATEGY_PATH), validate_imports=False)
+    if strategy_obj is not None:
+        result = run_backtest(val_bars, strategy=strategy_obj)
+    else:
+        result = run_backtest(val_bars, str(STRATEGY_PATH), validate_imports=False)
     elapsed = time.time() - t0
 
     metrics = compute_all_metrics(result)
@@ -440,6 +478,10 @@ def main():
         "--embargo-days", type=int, default=DEFAULT_EMBARGO_DAYS,
         help=f"Embargo gap in trading days (default: {DEFAULT_EMBARGO_DAYS})"
     )
+    parser.add_argument(
+        "--strategy", type=str, default=None,
+        help="Strategy ID from registry (e.g. STR-005). If not set, uses orb_breakout.py file."
+    )
 
     args = parser.parse_args()
 
@@ -451,10 +493,11 @@ def main():
         evaluate_walk_forward(
             test_months=args.test_months,
             embargo_days=args.embargo_days,
+            strategy_id=args.strategy,
         )
 
     if args.holdout:
-        evaluate_holdout()
+        evaluate_holdout(strategy_id=args.strategy)
 
 
 if __name__ == "__main__":
